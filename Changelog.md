@@ -1,6 +1,11 @@
-# Change log for template project
+# Change log for thonked
 
-## Version 0.0.0 
+## Version 1.0.0
+
+Investigate deepseq issue #16: photograph a suspended function's
+heap closures with ghc-debug before forcing, after WHNF forcing
+(what the removed NFData (a -> b) instance did), and after applying.
+
+## Version 0.0.0
 
 import [template](https://github.com/jappeace/template).
-

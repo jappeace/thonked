@@ -1,89 +1,77 @@
 [![https://jappieklooster.nl](https://img.shields.io/badge/blog-jappieklooster.nl-lightgrey)](https://jappieklooster.nl/tag/haskell.html)
-[![Github actions build status](https://img.shields.io/github/actions/workflow/status/jappeace/haskell-template-project/nix.yaml?branch=master)](https://github.com/jappeace/haskell-template-project/actions)
+[![Github actions build status](https://img.shields.io/github/actions/workflow/status/jappeace/thonked/nix.yaml?branch=master)](https://github.com/jappeace/thonked/actions)
 [![Jappiejappie](https://img.shields.io/badge/discord-jappiejappie-black?logo=discord)](https://discord.gg/Hp4agqy)
-[![Hackage version](https://img.shields.io/hackage/v/template.svg?label=Hackage)](https://hackage.haskell.org/package/template) 
 
-> The eye that looks ahead to the safe course is closed forever.
+> I got that reference.
 
-Haskell project template.
+What does a suspended function actually look like on the GHC heap,
+and what happens to it when you force it the way the old
+`NFData (a -> b)` instance of deepseq did?
 
-Set up cabal within a nix shell.
-If you like nix this is a good way of doing haskell development.
+This project investigates
+[deepseq issue #16](https://github.com/haskell/deepseq/issues/16),
+which removed `instance NFData (a -> b)` because it cannot be
+implemented properly: `rnf` on a function can only force the function
+value itself to WHNF, it can never reach the thunks captured inside
+the function's closure environment.
 
-similar to: https://github.com/monadfix/nix-cabal
-except this has a makefile and ghcid.
-We also make aggressive use of [pinning](https://wiki.nixos.org/wiki/FAQ/Pinning_Nixpkgs)
-ensuring project builds for ever (theoretically).
+## What it does
 
-Comes with:
-+ [GHCID](https://jappieklooster.nl/ghcid-for-multi-package-projects.html)
-+ a nix shell, meaning somewhat platform independence.
-  + which is pinned by default
-+ A couple of handy make commands.
-+ Starting haskell files, assuming we put practically all code in library
-+ Working test suite.
-+ functioining CI (pick your favorite or keep both)
-  + for various platforms with cabal
+The executable re-executes itself as a
+[ghc-debug](https://gitlab.haskell.org/ghc/ghc-debug) instrumented
+debuggee which builds a suspended function:
 
-## Usage
-
-### Modifying for your project
-Assuming the name of your new project is `new-project`.
-
-```
-git clone git@github.com:jappeace/haskell-template-project.git new-project
-cd new-project
+```haskell
+suspendedFunction = binaryOperation (sum [1 .. 100_000])
+-- binaryOperation is (+) behind an opaque IO boundary, see below
 ```
 
-+ [ ] Edit template.cabal,
-    + [ ] find and replace template with `new-project`
-    + [ ] Update copyright
-    + [ ] Update github
-+ [ ] rename template.cabal to new-project.cabal
-+ [ ] Edit Changelog.md
-  + [ ] replace template with `new-project`
-  + [ ] Also describe your version 1.0.0 release.
-+ [x] Edit default.nix and shell.nix, replace template with `new-project`.
-+ [ ] Edit copyright in LICENSE
-+ [ ] For automatic bound bumping: In “Settings” → “Actions” → “General” → “Workflow permissions” tick “Allow GitHub Actions to create and approve pull requests”
+and then photographs the heap graph of that closure from a debugger
+process at three moments:
 
-#### Reconfigure remotes
+1. `suspended`: freshly built, the partial application itself is a
+   `THUNK` pointing at the unevaluated `sum` thunk.
+2. `after-whnf`: after `rwhnf` (exactly what the removed instance's
+   `rnf f = f `seq` ()` did), the root becomes a `PAP` but the
+   captured `sum` is *still* a `THUNK`. This is the issue in one
+   picture: "fully forced" according to the instance, yet
+   unevaluated work remains reachable.
+3. `after-apply`: after really applying the function, the captured
+   thunk collapses into a plain `Int` constructor.
+
+## Measured findings (GHC 9.10.3, ghc-debug 0.7)
+
+With the opaque operation, the three photographs (closure type census
+of everything reachable from the saved closure, depth 6):
+
 ```
-git remote add template git@github.com:jappeace/haskell-template-project.git
-git remote set-url origin git@github.com:YOUR-ORG-OR-USER-NAME/new-project.git
+suspended:   root THUNK_2_0, census: 1 THUNK_2_0, 8 THUNK_STATIC,
+             24 FUN_STATIC, 17 CONSTR*, ~900 bytes reachable
+             (the Foldable dictionary and call stack baggage of sum)
+after-whnf:  root BLACKHOLE -> PAP, census STILL contains THUNK_1_0:
+             t3(24 bytes) = _thunk{ Foldable dict } (I# 100000)
+             the suspended sum survived "forcing to normal form"
+after-apply: root PAP, census: PAP + FUN_STATIC + I# 5000050000,
+             56 bytes total, zero thunks
 ```
 
-We can get template updates like this if we want to by doing `git pull template`.
-There will be a large amount of conflicts, but the merge commit should solve them permanently.
+Bonus discovery: written literally as `(+) (sum [1 .. 100_000])`, GHC
+eta-expands the partial application even at `-O0`, so the "suspended
+function" is born as a `FUN_1_0` (never a thunk) and `rwhnf` is a
+byte-for-byte no-op: the suspended and after-whnf photographs are
+identical. Both variants show why the instance was unimplementable:
+no amount of `seq` on a function value reaches the thunks captured in
+its environment.
 
-#### Readme
+## Running
 
-+ [ ] Select desired badges. 
-  + [ ] Point build badges to right project
-+ [ ] Give short project description.
-+ [ ] Add new quote suited for the project.
-  For example for [fakedata-quickcheck](https://github.com/fakedata-haskell/fakedata-quickcheck#readme)
-  I used Kant because
-  he dealt with the question "what is truth" a lot.
-+ [ ] Truncate this checklist
-+ [ ] Truncate motivation for using  this template
-
-### Tools
-Enter the nix shell.
 ```
 nix-shell
-```
-You can checkout the makefile to see what's available:
-```
-cat makefile
+cabal run exe
 ```
 
-### Running
-```
-make run
-```
+The test suite asserts the phase transitions:
 
-### Fast filewatch which runs tests
 ```
-make ghcid
+cabal test
 ```
