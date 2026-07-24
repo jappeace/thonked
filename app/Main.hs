@@ -1,7 +1,11 @@
-
 module Main where
 
-import qualified Template
+import InvestigationDriver
 
 main :: IO ()
-main = Template.main
+main = investigationEntryPoint printInvestigation
+
+printInvestigation :: IO ()
+printInvestigation = do
+  photographs <- runInvestigation
+  mapM_ (putStrLn . renderPhotographReport) photographs

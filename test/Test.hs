@@ -1,40 +1,44 @@
 module Main where
 
+import GHC.Debug.Types.Closures (ClosureType)
+import InvestigationDriver
+import PhaseHandshake
 import Test.Tasty
-import Test.Tasty.QuickCheck as QC
 import Test.Tasty.HUnit
-
-import Data.List(sort)
-import qualified Template
+import ThunkInspection
 
 main :: IO ()
-main = defaultMain tests
+main = investigationEntryPoint (defaultMain tests)
 
 tests :: TestTree
-tests = testGroup "Tests" [qcProps, unitTests]
-
-qcProps :: TestTree
-qcProps = testGroup "(checked by QuickCheck)"
-  [ QC.testProperty "sort == sort . reverse" $
-      \list -> sort (list :: [Int]) == sort (reverse list)
-  , QC.testProperty "Fermat's little theorem" $
-      \x -> ((x :: Integer)^zeven  - x) `mod` zeven == 0
+tests = testGroup "suspended function heap investigation"
+  [ testCase "heap phases show why NFData (a -> b) was removed (deepseq #16)" assertObservationPhases
   ]
-  where
-    zeven :: Integer
-    zeven = 7
 
-oneTwoThree :: [Int]
-oneTwoThree = [1, 2, 3]
+assertObservationPhases :: Assertion
+assertObservationPhases = do
+  photographs <- runInvestigation
+  case photographs of
+    [suspended, afterWhnf, afterApply] -> do
+      map photographPhase photographs @?= allPhases
+      assertBool
+        "freshly built: the partial application itself is a thunk"
+        (isThunkClosureType (photographRootType suspended))
+      assertBool
+        "after rwhnf (what rnf on functions did): the function is a value in WHNF"
+        (isFunctionClosureType (photographRootType afterWhnf))
+      assertBool
+        "after rwhnf the captured sum must STILL be an unevaluated thunk; \
+        \this is exactly why NFData (a -> b) cannot be implemented properly"
+        (anyThunkReachable afterWhnf)
+      assertBool
+        "after actually applying the function no thunk remains reachable"
+        (not (anyThunkReachable afterApply))
+    unexpected ->
+      assertFailure ("expected one photograph per phase, got " <> show (length unexpected))
 
-unitTests :: TestTree
-unitTests = testGroup "Unit tests"
-  [ testCase "List comparison (different length)" $
-       oneTwoThree `compare` [1,2] @?= GT
+anyThunkReachable :: PhasePhotograph -> Bool
+anyThunkReachable photograph = any isThunkClosureType (reachableTypesOf photograph)
 
-  -- the following test does not hold
-  , testCase "List comparison (same length)" $
-      oneTwoThree `compare` [1,2,3] @?= EQ
-  , testCase "run main" $ do
-      Template.main
-  ]
+reachableTypesOf :: PhasePhotograph -> [ClosureType]
+reachableTypesOf = photographReachableTypes

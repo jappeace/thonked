@@ -1,9 +1,14 @@
 cabal-version:      3.0
 
-name:           template
+name:           thonked
 version:        1.0.0
-homepage:       https://github.com/jappeace/template#readme
-bug-reports:    https://github.com/jappeace/template/issues
+synopsis:       Photograph a suspended function's heap closures with ghc-debug
+description:    Investigates https://github.com/haskell/deepseq/issues/16 by
+                inspecting how a partially applied function looks on the GHC
+                heap while suspended, after WHNF forcing (what the removed
+                NFData (a -> b) instance did), and after actually applying it.
+homepage:       https://github.com/jappeace/thonked#readme
+bug-reports:    https://github.com/jappeace/thonked/issues
 author:         Jappie Klooster
 maintainer:     hi@jappie.me
 copyright:      2025 Jappie Klooster
@@ -18,10 +23,10 @@ extra-doc-files:
 
 source-repository head
   type: git
-  location: https://github.com/jappeace/template
+  location: https://github.com/jappeace/thonked
 
 common common-options
-  default-extensions: 
+  default-extensions:
       EmptyCase
       FlexibleContexts
       FlexibleInstances
@@ -51,7 +56,8 @@ common common-options
     -fdefer-diagnostics -Wunused-packages
     -fenable-th-splice-warnings
     -fno-omit-yields
-    -threaded -rtsopts "-with-rtsopts=-N -M7G -T -Iw10"
+    -finfo-table-map -fdistinct-constructor-tables
+    -threaded -rtsopts "-with-rtsopts=-N -T -Iw10"
 
   build-depends:
       base >=4.9.1.0 && <4.22.0
@@ -61,11 +67,22 @@ common common-options
 library
   import: common-options
   exposed-modules:
-      Template
-  other-modules:
-      Paths_template
+      InvestigationDriver
+      PhaseHandshake
+      SuspendedFunction
+      ThunkInspection
   hs-source-dirs:
       src
+  build-depends:
+      containers,
+      deepseq,
+      directory,
+      filepath,
+      ghc-debug-client,
+      ghc-debug-common,
+      ghc-debug-stub,
+      process,
+      temporary
 
 executable exe
   import: common-options
@@ -73,7 +90,7 @@ executable exe
   hs-source-dirs:
       app
   build-depends:
-      template
+      thonked
   ghc-options: -Wno-unused-packages
 
 test-suite unit
@@ -81,12 +98,10 @@ test-suite unit
   type: exitcode-stdio-1.0
   main-is: Test.hs
   ghc-options: -Wno-unused-packages
-  other-modules:
-      Paths_template
   hs-source-dirs:
       test
   build-depends:
       tasty,
       tasty-hunit,
-      tasty-quickcheck,
-      template
+      thonked,
+      ghc-debug-common

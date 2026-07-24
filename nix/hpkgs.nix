@@ -13,7 +13,7 @@ let
       ../app
       ../src
       ../test
-      ../template.cabal
+      ../thonked.cabal
       ../LICENSE
       ../Readme.md
       ../Changelog.md
@@ -25,6 +25,6 @@ in
 # this allows you to create multiple compiler targets via nix.
 pkgs.haskellPackages.override {
   overrides = hnew: hold: {
-    template-project = hnew.callCabal2nix "template-project" src { };
+    thonked = hnew.callCabal2nix "thonked" src { };
   };
 }

@@ -9,7 +9,7 @@ let
   # safely use the wider tree here without thrashing the cabal cache.
   src = builtins.path {
     path = ../.;
-    name = "template-project-src";
+    name = "thonked-src";
     filter = path: _type:
       let base = baseNameOf (toString path);
       in !(builtins.elem base [ "dist-newstyle" "dist" "result" ".git" ]);
