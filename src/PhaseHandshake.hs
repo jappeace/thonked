@@ -19,9 +19,9 @@ import System.Directory (doesFileExist)
 import System.FilePath ((</>))
 
 -- | The three moments we photograph the suspended function's heap:
--- freshly built (a thunk), after WHNF forcing it (what the removed
--- @NFData (a -> b)@ instance of deepseq issue #16 amounted to), and
--- after actually applying the function to an argument.
+-- freshly built (a thunk), after WHNF forcing it (what the
+-- @NFData (a -> b)@ instance deprecated by deepseq issue #16 amounts
+-- to), and after actually applying the function to an argument.
 data ObservationPhase
   = SuspendedPhase
   | AfterWhnfPhase

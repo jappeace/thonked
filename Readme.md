@@ -10,10 +10,12 @@ and what happens to it when you force it the way the old
 
 This project investigates
 [deepseq issue #16](https://github.com/haskell/deepseq/issues/16),
-which removed `instance NFData (a -> b)` because it cannot be
-implemented properly: `rnf` on a function can only force the function
-value itself to WHNF, it can never reach the thunks captured inside
-the function's closure environment.
+which argues `instance NFData (a -> b)` cannot be implemented
+properly: `rnf` on a function can only force the function value
+itself to WHNF, it can never reach the thunks captured inside the
+function's closure environment. The instance survives to this day as
+`rnf = rwhnf`, carrying a `{-# DEPRECATED #-}` pragma since deepseq
+1.5.2.0 (emitted on GHC >= 9.10).
 
 ## What it does
 
@@ -31,8 +33,8 @@ process at three moments:
 
 1. `suspended`: freshly built, the partial application itself is a
    `THUNK` pointing at the unevaluated `sum` thunk.
-2. `after-whnf`: after `rwhnf` (exactly what the removed instance's
-   `rnf f = f `seq` ()` did), the root becomes a `PAP` but the
+2. `after-whnf`: after `rwhnf` (exactly what the deprecated
+   instance's `rnf = rwhnf` does), the root becomes a `PAP` but the
    captured `sum` is *still* a `THUNK`. This is the issue in one
    picture: "fully forced" according to the instance, yet
    unevaluated work remains reachable.

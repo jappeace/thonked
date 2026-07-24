@@ -4,7 +4,7 @@
 
 Investigate deepseq issue #16: photograph a suspended function's
 heap closures with ghc-debug before forcing, after WHNF forcing
-(what the removed NFData (a -> b) instance did), and after applying.
+(what the deprecated NFData (a -> b) instance does), and after applying.
 
 ## Version 0.0.0
 
