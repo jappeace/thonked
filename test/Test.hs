@@ -12,7 +12,7 @@ main = investigationEntryPoint (defaultMain tests)
 
 tests :: TestTree
 tests = testGroup "suspended function heap investigation"
-  [ testCase "heap phases show why NFData (a -> b) was removed (deepseq #16)" assertObservationPhases
+  [ testCase "heap phases show why deepseq #16 deprecated NFData (a -> b)" assertObservationPhases
   ]
 
 assertObservationPhases :: Assertion

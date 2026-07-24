@@ -4,10 +4,11 @@
 -- photographs the heap from another process.
 --
 -- This is the subject of deepseq issue #16
--- (https://github.com/haskell/deepseq/issues/16): the old
--- @NFData (a -> b)@ instance could only WHNF-force a function value,
--- it could never reach the thunks captured in the function's
--- environment, so @force@ on a function silently did not normalise.
+-- (https://github.com/haskell/deepseq/issues/16): the
+-- @NFData (a -> b)@ instance (rnf = rwhnf, deprecated since deepseq
+-- 1.5.2.0 but never removed) can only WHNF-force a function value,
+-- it can never reach the thunks captured in the function's
+-- environment, so @force@ on a function silently does not normalise.
 --
 -- Decision: compile this module with -O0 (module pragma) so GHC does
 -- not float, inline or eagerly evaluate the subject; the whole point
@@ -67,9 +68,9 @@ walkObservationPhases handshakeDirectory = do
   saveClosures [Box suspendedFunction]
   announcePhaseReached handshakeDirectory SuspendedPhase
   awaitPhaseRelease handshakeDirectory SuspendedPhase
-  -- Exactly what the removed instance did: rnf f = f `seq` (), spelled
-  -- rwhnf in modern deepseq. This forces the partial application to
-  -- WHNF but cannot touch the captured sum.
+  -- Exactly what the instance does (rnf = rwhnf, deprecated since
+  -- deepseq 1.5.2.0 but never removed). This forces the partial
+  -- application to WHNF but cannot touch the captured sum.
   _ <- evaluate (rwhnf suspendedFunction)
   announcePhaseReached handshakeDirectory AfterWhnfPhase
   awaitPhaseRelease handshakeDirectory AfterWhnfPhase

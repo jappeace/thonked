@@ -5,8 +5,8 @@ version:        1.0.0
 synopsis:       Photograph a suspended function's heap closures with ghc-debug
 description:    Investigates https://github.com/haskell/deepseq/issues/16 by
                 inspecting how a partially applied function looks on the GHC
-                heap while suspended, after WHNF forcing (what the removed
-                NFData (a -> b) instance did), and after actually applying it.
+                heap while suspended, after WHNF forcing (what the deprecated
+                NFData (a -> b) instance does), and after actually applying it.
 homepage:       https://github.com/jappeace/thonked#readme
 bug-reports:    https://github.com/jappeace/thonked/issues
 author:         Jappie Klooster
