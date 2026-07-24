@@ -73,10 +73,26 @@ photographDebugM phase = do
   -- The Left cases are invariant violations (corrupt or truncated
   -- graph); crash loudly here at the monadic boundary.
   case renderPhotograph phase rootPointer heapGraph of
-    Left renderError -> error ("photographDebugM: " <> renderError)
+    Left failure -> error ("photographDebugM: " <> renderPhotographFailure failure)
     Right photograph -> pure photograph
 
-renderPhotograph :: ObservationPhase -> ClosurePtr -> HeapGraph Size -> Either String PhasePhotograph
+-- | Everything that can go wrong while resolving the photographed
+-- root; all of these are invariant violations of the heap graph.
+data PhotographFailure
+  = PointerMissingFromGraph HeapGraphIndex
+  | IndirectionChainExceedsFuel
+  | IndirectionTargetTruncated
+
+renderPhotographFailure :: PhotographFailure -> String
+renderPhotographFailure failure = case failure of
+  PointerMissingFromGraph pointer ->
+    "pointer missing from heap graph: " <> show pointer
+  IndirectionChainExceedsFuel ->
+    "indirection chain longer than " <> show indirectionFuel
+  IndirectionTargetTruncated ->
+    "indirection target truncated by photograph depth"
+
+renderPhotograph :: ObservationPhase -> ClosurePtr -> HeapGraph Size -> Either PhotographFailure PhasePhotograph
 renderPhotograph phase rootPointer heapGraph = do
   rootEntry <- entryAt heapGraph rootPointer
   resolvedRoot <- entryAfterIndirections heapGraph indirectionFuel rootEntry
@@ -94,9 +110,9 @@ renderSizeAnnotation size = show (getSize size) <> " bytes"
 entryClosureType :: HeapGraphEntry Size -> ClosureType
 entryClosureType entry = tipe (decodedTable (info (hgeClosure entry)))
 
-entryAt :: HeapGraph Size -> HeapGraphIndex -> Either String (HeapGraphEntry Size)
+entryAt :: HeapGraph Size -> HeapGraphIndex -> Either PhotographFailure (HeapGraphEntry Size)
 entryAt heapGraph pointer = case lookupHeapGraph pointer heapGraph of
-  Nothing -> Left ("entryAt: pointer missing from heap graph: " <> show pointer)
+  Nothing -> Left (PointerMissingFromGraph pointer)
   Just entry -> Right entry
 
 -- | Bounds 'entryAfterIndirections' so a cyclic graph is reported
@@ -108,10 +124,10 @@ indirectionFuel = 100
 -- follow those so we report the result's closure type. All closure
 -- constructors other than the two indirection forms are returned
 -- as-is, hence the one catch-all case.
-entryAfterIndirections :: HeapGraph Size -> Int -> HeapGraphEntry Size -> Either String (HeapGraphEntry Size)
+entryAfterIndirections :: HeapGraph Size -> Int -> HeapGraphEntry Size -> Either PhotographFailure (HeapGraphEntry Size)
 entryAfterIndirections heapGraph fuel entry =
   if fuel <= 0
-    then Left "entryAfterIndirections: indirection chain longer than fuel"
+    then Left IndirectionChainExceedsFuel
     else case hgeClosure entry of
       IndClosure {indirectee = nextIndex} -> do
         nextEntry <- indirecteeEntry heapGraph nextIndex
@@ -121,9 +137,9 @@ entryAfterIndirections heapGraph fuel entry =
         entryAfterIndirections heapGraph (fuel - 1) nextEntry
       _ -> Right entry
 
-indirecteeEntry :: HeapGraph Size -> Maybe HeapGraphIndex -> Either String (HeapGraphEntry Size)
+indirecteeEntry :: HeapGraph Size -> Maybe HeapGraphIndex -> Either PhotographFailure (HeapGraphEntry Size)
 indirecteeEntry heapGraph maybeIndex = case maybeIndex of
-  Nothing -> Left "indirecteeEntry: indirection target truncated by photograph depth"
+  Nothing -> Left IndirectionTargetTruncated
   Just index -> entryAt heapGraph index
 
 closureTypeCensus :: [ClosureType] -> [(ClosureType, Int)]
