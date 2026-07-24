@@ -39,13 +39,14 @@ jobs:
 
     strategy:
       fail-fast: true
+      # Decision: only linux and only the nix pin's GHC. The project
+      # drives ghc-debug over a unix domain socket (no Windows) and
+      # ghc-debug 0.7 targets GHC 9.10; a broad matrix would only
+      # test platforms the investigation cannot run on.
       matrix:
         ghc:
-          - '9.12'
           - '9.10'
-          - '9.8'
-          - '9.6'
-        os: [ubuntu-latest, macOS-latest, windows-latest]
+        os: [ubuntu-latest]
 
     steps:
     - uses: actions/checkout@v4
